@@ -28,22 +28,6 @@ name: pr-title (reusable)
 #       uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main
 #
 # (This repo calls it via the local `./` path — see .github/workflows/pr.yml.)
-#
-# Callers on plain `pull_request` get a read-only token on fork and Dependabot
-# PRs, so the label step only warns there. To label those PRs too, add a
-# follow-up that calls this workflow from `workflow_run` (base-repo context,
-# writable token). Then the lint is skipped (the triggering run did it) and the
-# label step reads the PR from the API, never from the triggering run:
-#
-#   on:
-#     workflow_run:
-#       workflows: [pr]
-#       types: [completed]
-#   jobs:
-#     pr-title:
-#       if: github.event.workflow_run.conclusion == 'success'
-#       permissions: { pull-requests: write }
-#       uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main
 on:
   workflow_call:
 
@@ -54,8 +38,6 @@ permissions:
 jobs:
   lint:
     name: Lint PR title (conventional)
-    # A workflow_run follow-up runs after a pull_request run that already linted.
-    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     steps:
       # GITHUB_TOKEN only — never the App token. This action reads the title
@@ -81,7 +63,6 @@ jobs:
   label:
     name: Apply conventional-type label
     needs: lint
-    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
@@ -105,19 +86,8 @@ jobs:
               revert:   { color: 'E99695', description: 'Reverts a previous commit' },
             };
 
+            const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
-            let pr = context.payload.pull_request;
-            if (!pr) {
-              // workflow_run follow-up: find the open PR whose head is the
-              // triggering run's commit. Its title comes from the API.
-              const run = context.payload.workflow_run;
-              const { data: pulls } = await github.rest.pulls.list({
-                owner, repo, state: 'open', per_page: 100,
-                head: `${run.head_repository.owner.login}:${run.head_branch}`,
-              });
-              pr = pulls.find((p) => p.head.sha === run.head_sha);
-              if (!pr) { core.info(`No open PR at ${run.head_sha}; nothing to label.`); return; }
-            }
             const number = pr.number;
 
             // SAFETY: the title is read here as plain runtime data from the event
