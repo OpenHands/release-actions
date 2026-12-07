@@ -108,7 +108,6 @@ jobs:
             const { owner, repo } = context.repo;
             let pr = context.payload.pull_request;
             if (!pr) {
-              // workflow_run follow-up: find the open PR at the run's head commit.
               const run = context.payload.workflow_run;
               const { data: pulls } = await github.rest.pulls.list({
                 owner, repo, state: 'open', per_page: 100,
