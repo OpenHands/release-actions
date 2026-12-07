@@ -28,6 +28,22 @@ name: pr-title (reusable)
 #       uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main
 #
 # (This repo calls it via the local `./` path — see .github/workflows/pr.yml.)
+#
+# Callers on plain `pull_request` get a read-only token on fork and Dependabot
+# PRs, so the label step only warns there. To label those PRs too, add a
+# follow-up that calls this workflow from `workflow_run` (base-repo context,
+# writable token). Then the lint is skipped (the triggering run did it) and the
+# label step reads the PR from the API, never from the triggering run:
+#
+#   on:
+#     workflow_run:
+#       workflows: [pr]
+#       types: [completed]
+#   jobs:
+#     pr-title:
+#       if: github.event.workflow_run.conclusion == 'success'
+#       permissions: { pull-requests: write }
+#       uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main
 on:
   workflow_call:
 
@@ -38,6 +54,8 @@ permissions:
 jobs:
   lint:
     name: Lint PR title (conventional)
+    # A workflow_run follow-up runs after a pull_request run that already linted.
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     steps:
       # GITHUB_TOKEN only — never the App token. This action reads the title
@@ -63,6 +81,7 @@ jobs:
   label:
     name: Apply conventional-type label
     needs: lint
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
@@ -86,8 +105,17 @@ jobs:
               revert:   { color: 'E99695', description: 'Reverts a previous commit' },
             };
 
-            const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
+            let pr = context.payload.pull_request;
+            if (!pr) {
+              const run = context.payload.workflow_run;
+              const { data: pulls } = await github.rest.pulls.list({
+                owner, repo, state: 'open', per_page: 100,
+                head: `${run.head_repository.owner.login}:${run.head_branch}`,
+              });
+              pr = pulls.find((p) => p.head.sha === run.head_sha);
+              if (!pr) { core.info(`No open PR at ${run.head_sha}; nothing to label.`); return; }
+            }
             const number = pr.number;
 
             // SAFETY: the title is read here as plain runtime data from the event
@@ -109,28 +137,35 @@ jobs:
             }
             const desired = `type: ${type}`;
 
-            // Ensure the label exists (create on first use).
+            // Under `pull_request`, fork and Dependabot PRs get a read-only token.
+            // The title lint above still gates them; only the label is skipped.
             try {
-              await github.rest.issues.getLabel({ owner, repo, name: desired });
-            } catch (e) {
-              if (e.status === 404) {
-                await github.rest.issues.createLabel({
-                  owner, repo, name: desired,
-                  color: TYPE_LABELS[type].color,
-                  description: TYPE_LABELS[type].description,
-                });
-              } else { throw e; }
-            }
-
-            // Swap out any stale managed type-labels (handles edited titles).
-            const managed = new Set(Object.keys(TYPE_LABELS).map(t => `type: ${t}`));
-            const current = await github.rest.issues.listLabelsOnIssue({ owner, repo, issue_number: number });
-            for (const label of current.data) {
-              if (managed.has(label.name) && label.name !== desired) {
-                await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: label.name });
+              // Ensure the label exists (create on first use).
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: desired });
+              } catch (e) {
+                if (e.status === 404) {
+                  await github.rest.issues.createLabel({
+                    owner, repo, name: desired,
+                    color: TYPE_LABELS[type].color,
+                    description: TYPE_LABELS[type].description,
+                  });
+                } else { throw e; }
               }
-            }
 
-            // Apply the current type label (idempotent).
-            await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [desired] });
-            core.info(`Applied "${desired}" to PR #${number}.`);
+              // Swap out any stale managed type-labels (handles edited titles).
+              const managed = new Set(Object.keys(TYPE_LABELS).map(t => `type: ${t}`));
+              const current = await github.rest.issues.listLabelsOnIssue({ owner, repo, issue_number: number });
+              for (const label of current.data) {
+                if (managed.has(label.name) && label.name !== desired) {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: label.name });
+                }
+              }
+
+              // Apply the current type label (idempotent).
+              await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [desired] });
+              core.info(`Applied "${desired}" to PR #${number}.`);
+            } catch (e) {
+              if (e.status !== 403) { throw e; }
+              core.warning(`Could not apply "${desired}": this run's token is read-only (a fork or Dependabot PR under pull_request).`);
+            }
