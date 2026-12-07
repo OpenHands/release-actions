@@ -109,7 +109,6 @@ jobs:
             let pr = context.payload.pull_request;
             if (!pr) {
               // workflow_run follow-up: find the open PR whose head is the
-              // triggering run's commit. Its title comes from the API.
               const run = context.payload.workflow_run;
               const { data: pulls } = await github.rest.pulls.list({
                 owner, repo, state: 'open', per_page: 100,
