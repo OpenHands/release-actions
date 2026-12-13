@@ -4,9 +4,8 @@ name: pr-title (reusable)
 # a matching `type: <type>` label (which drives release-notes grouping via
 # .github/release.yml).
 #
-# SECURITY MODEL — this is designed to run under pull_request_target (so it
-# works on PRs from forks / non-members), which means it executes with a
-# writable token in the base repo's context. It stays safe because:
+# SECURITY MODEL — it may run with a writable token in the base repo's context
+# (under pull_request_target or workflow_run), so it stays safe because:
 #   * It NEVER checks out or runs any code from the PR. It only reads the PR
 #     title out of the event payload — so fork code never runs here.
 #   * It uses ONLY the default GITHUB_TOKEN, never the release App token. The
@@ -19,8 +18,8 @@ name: pr-title (reusable)
 # workflow:
 #
 #   on:
-#     pull_request_target:
-#       types: [opened, edited, reopened]
+#     pull_request:
+#       types: [opened, edited, reopened, synchronize]
 #   jobs:
 #     pr-title:
 #       permissions: { pull-requests: write }
