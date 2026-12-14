@@ -5,7 +5,7 @@ name: pr-title (reusable)
 # .github/release.yml).
 #
 # SECURITY MODEL — it may run with a writable token in the base repo's context
-# (under pull_request_target or workflow_run), so it stays safe because:
+# (on a same-repository pull_request or a workflow_run), so it stays safe because:
 #   * It NEVER checks out or runs any code from the PR. It only reads the PR
 #     title out of the event payload — so fork code never runs here.
 #   * It uses ONLY the default GITHUB_TOKEN, never the release App token. The
@@ -58,8 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # GITHUB_TOKEN only — never the App token. This action reads the title
-      # from the event payload and needs no checkout, so it's safe under
-      # pull_request_target.
+      # from the event payload and needs no checkout, so it's safe with a
+      # writable token.
       - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -119,7 +119,7 @@ jobs:
 
             // SAFETY: the title is read here as plain runtime data from the event
             // payload — it is NEVER interpolated into this script as an Actions
-            // expression, so it cannot inject code, even under pull_request_target.
+            // expression, so it cannot inject code, even with a writable token.
             // Treat it as hostile input and validate strictly before any API call.
             const title = typeof pr.title === 'string' ? pr.title : '';
 
