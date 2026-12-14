@@ -1,17 +1,18 @@
 name: release ready (reusable)
 
-# Reusable workflow: call this from pull_request_target.ready_for_review so a
+# Reusable workflow: call this from pull_request.ready_for_review so a
 # draft release PR becomes the explicit cut-a-release signal. Consumers provide
 # the product name and Slack channel; this workflow owns the safe release-please
 # PR detection, notification, and optional test triggers.
 #
-# SECURITY MODEL — this is designed to run under pull_request_target in the
-# consumer repo, which means it can run with inherited secrets, the release App
+# SECURITY MODEL — the consumer calls it from plain pull_request (GitHub blocks
+# pull_request_target in public repositories by default since 2026-12-02).
+# Release PRs are same-repository branches, so it runs with inherited secrets, the release App
 # token, and caller-granted write permissions. It stays safe because:
 #   * It NEVER checks out or runs code from the PR. It only reads PR metadata
 #     from the event payload, so fork code never executes here.
 #   * It refuses fork PRs and requires an existing `autorelease:*` label. Branch
-#     names and titles are author-controlled under pull_request_target, so they
+#     names and titles are author-controlled, so they
 #     must not be sufficient to trigger Slack or release-test dispatches.
 #   * It validates the release-please title shape before composing the Slack
 #     message and treats all PR metadata as runtime data, not script input.
