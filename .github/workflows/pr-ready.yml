@@ -2,11 +2,14 @@ name: release ready
 
 # Caller: on ready-for-review, delegate to the reusable release-ready workflow
 # (labels the release PR + notifies Slack). The trigger lives here because
-# ready_for_review fires in the repo that owns the release PR. Safe under
-# pull_request_target — release-ready.yml never checks out or runs PR code, so
-# do NOT add a checkout step.
+# ready_for_review fires in the repo that owns the release PR.
+#
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. Release PRs come from release-please branches in
+# this repository, where pull_request runs get the repository's secrets; the
+# reusable workflow refuses fork PRs.
 on:
-  pull_request_target:
+  pull_request:
     types: [ready_for_review]
 
 jobs:
